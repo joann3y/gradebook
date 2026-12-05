@@ -1,4 +1,3 @@
-
 /* ---------- pure logic (no DOM) ---------- */
 let state=null;
 let uidN=0;
@@ -137,7 +136,7 @@ const avgText=p=>p==null?'—':p.toFixed(1);
 const trimNum=n=>String(Math.round(n*100)/100);
 
 let binds=[];
-const ui={adding:false,finishing:false,finish:null,filter:'all',cal:null,msg:'',focusAid:null};
+const ui={adding:false,finishing:false,finish:null,filter:'all',cal:null,msg:'',focusAid:null,showUw:true};
 { const n=new Date(); ui.cal={y:n.getFullYear(),m:n.getMonth(),sel:null}; }
 let saveStatus={text:'',kind:''};
 const store={ref:null}; let dirty=false, writing=false, timer=null, lastSaved='', dlApi=null;
@@ -460,36 +459,113 @@ function courseView(c){
 
 /* ---------- calendar ---------- */
 const colorVar=i=>'var(--c'+(i%6+1)+')';
+/* University of Waterloo important dates (undergraduate), from uwaterloo.ca/important-dates/undergraduate.
+   k: term = classes begin/end, break = reading week and holidays, fees = tuition and fees due, exam = exam periods.
+   s = first day, e = last day (omitted for a single day). Check the official page, since dates can change. */
+const UW_CHECKED='December 4, 2026';
+const UW_URL='https://uwaterloo.ca/important-dates/undergraduate';
+const UW_KINDS={term:'Classes begin and end',break:'Breaks and holidays',fees:'Tuition and fees due',exam:'Exams'};
+const UW_DATES=[
+  {s:'2026-08-25',k:'fees',t:'Tuition due (Fall 2026)'},
+  {s:'2026-09-07',k:'break',t:'Labour Day'},
+  {s:'2026-09-09',k:'term',t:'Classes begin (Fall 2026)'},
+  {s:'2026-10-10',e:'2026-10-18',k:'break',t:'Reading Week'},
+  {s:'2026-10-12',k:'break',t:'Thanksgiving Day'},
+  {s:'2026-12-08',k:'term',t:'Classes end (Fall 2026)'},
+  {s:'2026-12-09',k:'exam',t:'Pre-exam study day'},
+  {s:'2026-12-10',e:'2026-12-23',k:'exam',t:'Final exams (Fall 2026)'},
+  {s:'2026-12-17',k:'fees',t:'Tuition due (Winter 2027)'},
+  {s:'2026-12-24',e:'2026-12-31',k:'break',t:'Holiday closure'},
+  {s:'2027-01-01',e:'2027-01-03',k:'break',t:'Holiday closure'},
+  {s:'2027-01-11',k:'term',t:'Classes begin (Winter 2027)'},
+  {s:'2027-02-13',e:'2027-02-21',k:'break',t:'Reading Week'},
+  {s:'2027-02-15',k:'break',t:'Family Day'},
+  {s:'2027-03-26',k:'break',t:'Good Friday'},
+  {s:'2027-04-12',k:'term',t:'Classes end (Winter 2027)'},
+  {s:'2027-04-13',e:'2027-04-14',k:'exam',t:'Pre-exam study days'},
+  {s:'2027-04-15',e:'2027-04-30',k:'exam',t:'Final exams (Winter 2027)'},
+  {s:'2027-04-26',k:'fees',t:'Tuition due (Spring 2027)'},
+  {s:'2027-05-10',k:'term',t:'Classes begin (Spring 2027)'},
+  {s:'2027-05-24',k:'break',t:'Victoria Day'},
+  {s:'2027-07-01',k:'break',t:'Canada Day'},
+  {s:'2027-07-02',k:'break',t:'Additional day off'},
+  {s:'2027-08-02',k:'break',t:'Civic Holiday'},
+  {s:'2027-08-05',k:'term',t:'Classes end (Spring 2027)'},
+  {s:'2027-08-06',k:'exam',t:'Pre-exam study day'},
+  {s:'2027-08-09',e:'2027-08-21',k:'exam',t:'Final exams (Spring 2027)'},
+  {s:'2027-09-06',k:'break',t:'Labour Day'},
+  {s:'2027-09-08',k:'term',t:'Classes begin (Fall 2027)'},
+  {s:'2027-10-09',e:'2027-10-17',k:'break',t:'Reading Week'},
+  {s:'2027-10-11',k:'break',t:'Thanksgiving Day'},
+  {s:'2027-12-07',k:'term',t:'Classes end (Fall 2027)'},
+  {s:'2027-12-08',k:'exam',t:'Pre-exam study day'},
+  {s:'2027-12-09',e:'2027-12-23',k:'exam',t:'Final exams (Fall 2027)'},
+  {s:'2027-12-24',e:'2027-12-31',k:'break',t:'Holiday closure'},
+  {s:'2028-01-01',e:'2028-01-03',k:'break',t:'Holiday closure'},
+  {s:'2028-01-10',k:'term',t:'Classes begin (Winter 2028)'},
+  {s:'2028-02-19',e:'2028-02-27',k:'break',t:'Reading Week'},
+  {s:'2028-02-21',k:'break',t:'Family Day'},
+  {s:'2028-04-07',k:'term',t:'Classes end (Winter 2028)'}
+];
+let uwCache=null;
+function uwByDay(){
+  if(uwCache) return uwCache;
+  const out={};
+  UW_DATES.forEach(ev=>{
+    const a=ev.s.split('-').map(Number), z=(ev.e||ev.s).split('-').map(Number);
+    const d=new Date(a[0],a[1]-1,a[2],12), end=new Date(z[0],z[1]-1,z[2],12);
+    for(; d<=end; d.setDate(d.getDate()+1)) (out[ymd(d)]=out[ymd(d)]||[]).push(ev);
+  });
+  return (uwCache=out);
+}
+function uwUpcoming(from,to){ return UW_DATES.filter(ev=>(ev.e||ev.s)>=from&&ev.s<=to).sort((a,b)=>a.s.localeCompare(b.s)); }
+function uwText(ev){
+  const f=s=>{ const p=s.split('-').map(Number); return new Date(p[0],p[1]-1,p[2]).toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); };
+  return ev.e?f(ev.s)+' to '+f(ev.e):f(ev.s);
+}
+function uwChip(ev){ return h('span',{class:'chip ev ev-'+ev.k,title:ev.t},h('span',{class:'t'},ev.t)); }
+function uwRow(ev){
+  return h('div',{class:'litem ev-'+ev.k},
+    h('span',{class:'dot'}),
+    h('span',null,h('strong',null,ev.t),h('br'),h('small',null,uwText(ev))),
+    h('span',{class:'status'},{term:'Term',break:'Break',fees:'Fees',exam:'Exams'}[ev.k]));
+}
+
 function calendarView(){
   const {y,m}=ui.cal, sec=h('section',{class:'view'});
   const items=[]; state.courses.forEach((c,ci)=>c.assignments.forEach(a=>items.push({a,c,ci})));
   const by={}; items.forEach(it=>{ if(it.a.date) (by[it.a.date]=by[it.a.date]||[]).push(it); });
+  const ev=ui.showUw?uwByDay():{};
   const title=new Date(y,m,1).toLocaleDateString(undefined,{month:'long',year:'numeric'});
   const shift=d=>{ const n=new Date(y,m+d,1); ui.cal.y=n.getFullYear(); ui.cal.m=n.getMonth(); ui.cal.sel=null; render(); };
   sec.append(h('div',{class:'calbar'},h('h1',null,title),
+    h('button',{type:'button',class:'btn sm','aria-pressed':String(ui.showUw),onclick:()=>{ui.showUw=!ui.showUw;render();}},'University dates'),
     h('button',{type:'button',class:'btn sm','aria-label':'Previous month',onclick:()=>shift(-1)},'‹'),
     h('button',{type:'button',class:'btn sm',onclick:()=>{const n=new Date();ui.cal={y:n.getFullYear(),m:n.getMonth(),sel:null};render();}},'Today'),
     h('button',{type:'button',class:'btn sm','aria-label':'Next month',onclick:()=>shift(1)},'›')));
+  if(ui.showUw) sec.append(h('div',{class:'legend'},Object.keys(UW_KINDS).map(k=>h('span',{class:'lg ev-'+k},h('i'),UW_KINDS[k]))));
   const grid=h('div',{class:'cal',role:'grid'});
   ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>grid.append(h('div',{class:'dow'},d)));
   const lead=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate(), t=todayStr();
   for(let i=0;i<lead;i++) grid.append(h('div',{class:'day blank'}));
   for(let d=1;d<=days;d++){
-    const key=y+'-'+pad(m+1)+'-'+pad(d), list=by[key]||[];
-    const chips=h('div',{class:'chips'},list.slice(0,3).map(it=>h('span',{class:'chip'+(isGraded(it.a)?' done':''),style:'--cc:'+colorVar(it.ci)},h('span',{class:'t'},(it.c.code||'Course')+' · '+(it.a.name||'Assignment')))));
-    if(list.length>3) chips.append(h('span',{class:'more'},'+'+(list.length-3)+' more'));
-    grid.append(h('button',{type:'button',class:'day'+(key===t?' today':'')+(ui.cal.sel===key?' sel':''),'aria-label':d+' '+title+(list.length?', '+list.length+' due':''),onclick:()=>{ui.cal.sel=key;render();}},
+    const key=y+'-'+pad(m+1)+'-'+pad(d), list=by[key]||[], evs=ev[key]||[];
+    const all=evs.map(e=>uwChip(e)).concat(list.map(it=>h('span',{class:'chip'+(isGraded(it.a)?' done':''),style:'--cc:'+colorVar(it.ci)},h('span',{class:'t'},(it.c.code||'Course')+' · '+(it.a.name||'Assignment')))));
+    const chips=h('div',{class:'chips'},all.slice(0,3));
+    if(all.length>3) chips.append(h('span',{class:'more'},'+'+(all.length-3)+' more'));
+    grid.append(h('button',{type:'button',class:'day'+(key===t?' today':'')+(ui.cal.sel===key?' sel':''),'aria-label':d+' '+title+(all.length?', '+all.length+' item'+(all.length===1?'':'s'):''),onclick:()=>{ui.cal.sel=key;render();}},
       h('span',{class:'dn'},String(d)),chips));
   }
   sec.append(grid);
-  let head, list;
-  if(ui.cal.sel){ head=fmtDate(ui.cal.sel); list=(by[ui.cal.sel]||[]); }
+  let head, list, evList=[];
+  if(ui.cal.sel){ head=fmtDate(ui.cal.sel); list=(by[ui.cal.sel]||[]); evList=ui.showUw?(ev[ui.cal.sel]||[]):[]; }
   else{
     const end=ymd(new Date(Date.now()+14*86400000));
     head='Next 14 days'; list=items.filter(it=>it.a.date>=t&&it.a.date<=end&&!isGraded(it.a)).sort((p,q)=>p.a.date.localeCompare(q.a.date));
+    evList=ui.showUw?uwUpcoming(t,end):[];
   }
   const box=h('div',{class:'panel'});
-  if(!list.length) box.append(h('p',{class:'empty'},ui.cal.sel?'Nothing due on this day.':'Nothing due in the next two weeks.'));
+  if(!list.length) box.append(h('p',{class:'empty'},ui.cal.sel?'No assignments due on this day.':'No assignments due in the next two weeks.'));
   list.forEach(it=>{
     const st=statusOf(it.a);
     box.append(h('a',{class:'litem',href:'#course-'+it.c.id,style:'--cc:'+colorVar(it.ci)},
@@ -498,6 +574,8 @@ function calendarView(){
       h('span',{class:'status s-'+st.key},st.label)));
   });
   sec.append(h('div',{class:'section'},h('h2',null,head),box));
+  if(evList.length) sec.append(h('div',{class:'section'},h('h2',null,'University dates'),h('div',{class:'panel'},evList.map(uwRow))));
+  if(ui.showUw) sec.append(h('p',{class:'note'},'University dates are from the ',h('a',{href:UW_URL,target:'_blank',rel:'noopener'},'Waterloo undergraduate important dates page'),', checked '+UW_CHECKED+'. Dates can change, so confirm on that page.'));
   return sec;
 }
 
