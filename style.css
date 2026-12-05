@@ -1034,3 +1034,34 @@ input[type="number"] {
     grid-template-columns: 4.5rem minmax(0, 1fr) 4.5rem 1.5rem;
   }
 }
+/* University dates on the calendar */
+
+.ev-term { --cc: var(--ink); }
+.ev-break { --cc: var(--good); }
+.ev-fees { --cc: var(--warn); }
+.ev-exam { --cc: var(--bad); }
+
+.chip.ev {
+  font-weight: 600;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  color: var(--muted);
+  font-size: .78rem;
+}
+
+.lg {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.lg i {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background: var(--cc);
+}
