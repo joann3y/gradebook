@@ -141,7 +141,7 @@ const ui={adding:false,finishing:false,finish:null,filter:'all',cal:null,msg:'',
 { const n=new Date(); ui.cal={y:n.getFullYear(),m:n.getMonth(),sel:null}; }
 let saveStatus={text:'',kind:''};
 const store={ref:null}; let dirty=false, writing=false, timer=null, lastSaved='', dlApi=null;
-const LS_KEY='grade-ledger-v1';
+const LS_KEY='grade-portal-v1';
 
 function bindFn(fn){ binds.push(fn); fn(); }
 function bindText(el,fn){ bindFn(()=>{ el.textContent=fn(); }); return el; }
@@ -255,7 +255,7 @@ function header(r){
   const tabs=[['gradebook','Gradebook'],['calendar','Calendar'],['history','Course history'],['settings','Settings']];
   return h('header',{class:'top'},
     h('div',{class:'topline'},
-      h('div',{class:'brand'},h('span',{class:'brand-name'},'Grade Ledger'),h('span',{class:'brand-term'},state.term)),
+      h('div',{class:'brand'},h('span',{class:'brand-name'},'Grade Portal'),h('span',{class:'brand-term'},state.term)),
       h('span',{id:'savestat',class:'savestat '+saveStatus.kind,role:'status'},saveStatus.text)),
     h('nav',{class:'tabs','aria-label':'Sections'},tabs.map(t=>h('a',{href:'#'+t[0],'aria-current':cur===t[0]?'page':null},t[1]))));
 }
@@ -566,7 +566,7 @@ function settingsView(){
     const rd=new FileReader();
     rd.onload=()=>{
       try{ const o=JSON.parse(String(rd.result)); if(!o||typeof o!=='object'||!Array.isArray(o.courses)) throw new Error('shape'); state=normalize(o); ui.msg='Backup imported.'; }
-      catch(e){ ui.msg='That file isn’t a Grade Ledger backup.'; }
+      catch(e){ ui.msg='That file isn’t a Grade Portal backup.'; }
       scheduleSave(); render();
     };
     rd.readAsText(f);
@@ -579,7 +579,7 @@ function settingsView(){
           try{
             const a=document.createElement('a');
             a.href=URL.createObjectURL(new Blob([JSON.stringify(state,null,2)],{type:'application/json'}));
-            a.download='grade-ledger-backup.json'; document.body.append(a); a.click(); a.remove();
+            a.download='grade-portal-backup.json'; document.body.append(a); a.click(); a.remove();
             ui.msg='Backup downloaded.';
           }catch(e){ ui.msg='Couldn’t save the backup file.'; }
           render();
