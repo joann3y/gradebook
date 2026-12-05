@@ -545,16 +545,37 @@ function calendarView(){
     h('button',{type:'button',class:'btn sm','aria-label':'Next month',onclick:()=>shift(1)},'›')));
   if(ui.showUw) sec.append(h('div',{class:'legend'},Object.keys(UW_KINDS).map(k=>h('span',{class:'lg ev-'+k},h('i'),UW_KINDS[k]))));
   const grid=h('div',{class:'cal',role:'grid'});
-  ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].forEach(d=>grid.append(h('div',{class:'dow'},d)));
+  grid.append(h('div',{class:'calhead'},['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map(d=>h('div',{class:'dow'},d))));
   const lead=new Date(y,m,1).getDay(), days=new Date(y,m+1,0).getDate(), t=todayStr();
-  for(let i=0;i<lead;i++) grid.append(h('div',{class:'day blank'}));
-  for(let d=1;d<=days;d++){
-    const key=y+'-'+pad(m+1)+'-'+pad(d), list=by[key]||[], evs=ev[key]||[];
-    const all=evs.map(e=>uwChip(e)).concat(list.map(it=>h('span',{class:'chip'+(isGraded(it.a)?' done':''),style:'--cc:'+colorVar(it.ci)},h('span',{class:'t'},(it.c.code||'Course')+' · '+(it.a.name||'Assignment')))));
-    const chips=h('div',{class:'chips'},all.slice(0,3));
-    if(all.length>3) chips.append(h('span',{class:'more'},'+'+(all.length-3)+' more'));
-    grid.append(h('button',{type:'button',class:'day'+(key===t?' today':'')+(ui.cal.sel===key?' sel':''),'aria-label':d+' '+title+(all.length?', '+all.length+' item'+(all.length===1?'':'s'):''),onclick:()=>{ui.cal.sel=key;render();}},
-      h('span',{class:'dn'},String(d)),chips));
+  const cells=[]; for(let i=0;i<lead;i++) cells.push(null); for(let d=1;d<=days;d++) cells.push(d); while(cells.length%7) cells.push(null);
+  const keyOf=d=>y+'-'+pad(m+1)+'-'+pad(d);
+  const spans=ui.showUw?UW_DATES.filter(e=>e.e&&e.e!==e.s):[];
+  for(let w=0;w<cells.length;w+=7){
+    const row=cells.slice(w,w+7);
+    /* multi-day events become one strip per week row */
+    const segs=[];
+    spans.forEach(e=>{
+      let a=-1,z=-1;
+      row.forEach((d,i)=>{ if(d==null) return; const k=keyOf(d); if(k>=e.s&&k<=e.e){ if(a<0) a=i; z=i; } });
+      if(a>=0) segs.push({e,a,z,first:keyOf(row[a])===e.s,last:keyOf(row[z])===e.e});
+    });
+    segs.sort((p,q)=>p.a-q.a||(q.z-q.a)-(p.z-p.a));
+    const laneEnds=[];
+    segs.forEach(sg=>{ let l=laneEnds.findIndex(end=>end<sg.a); if(l<0){ l=laneEnds.length; laneEnds.push(sg.z); } else laneEnds[l]=sg.z; sg.lane=l; });
+    const weekEl=h('div',{class:'week',style:'--lanes:'+laneEnds.length});
+    row.forEach(d=>{
+      if(d==null){ weekEl.append(h('div',{class:'day blank'})); return; }
+      const key=keyOf(d), list=by[key]||[], evs=ev[key]||[];
+      const single=evs.filter(e=>!e.e||e.e===e.s);
+      const all=single.map(e=>uwChip(e)).concat(list.map(it=>h('span',{class:'chip'+(isGraded(it.a)?' done':''),style:'--cc:'+colorVar(it.ci)},h('span',{class:'t'},(it.c.code||'Course')+' · '+(it.a.name||'Assignment')))));
+      const chips=h('div',{class:'chips'},all.slice(0,3));
+      if(all.length>3) chips.append(h('span',{class:'more'},'+'+(all.length-3)+' more'));
+      const count=evs.length+list.length;
+      weekEl.append(h('button',{type:'button',class:'day'+(key===t?' today':'')+(ui.cal.sel===key?' sel':''),'aria-label':d+' '+title+(count?', '+count+' item'+(count===1?'':'s'):''),onclick:()=>{ui.cal.sel=key;render();}},
+        h('span',{class:'dn'},String(d)),chips));
+    });
+    segs.forEach(sg=>weekEl.append(h('div',{class:'evbar ev-'+sg.e.k+(sg.first?' first':'')+(sg.last?' last':''),style:'--col:'+sg.a+';--span:'+(sg.z-sg.a+1)+';--ln:'+sg.lane},sg.e.t)));
+    grid.append(weekEl);
   }
   sec.append(grid);
   let head, list, evList=[];
